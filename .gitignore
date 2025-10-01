@@ -1,0 +1,11 @@
+# Ignore log files
+proxy-requests.log
+
+# Node modules
+node_modules/
+
+# npm
+package-lock.json
+
+# macOS
+.DS_Store
