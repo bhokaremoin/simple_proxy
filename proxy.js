@@ -15,9 +15,21 @@ const LOG_FILE = path.join(__dirname, 'proxy-requests.log');
 fs.writeFileSync(LOG_FILE, `Proxy Request Log - Started at ${new Date().toISOString()}\n${'='.repeat(80)}\n\n`);
 
 // Logging function
-function logRequest(req, target) {
+function logRequest(req, target, headers = {}) {
   const timestamp = new Date().toISOString();
-  const logEntry = `[${timestamp}] ${req.method} ${req.url} -> ${target || 'CONNECT'}\n`;
+  let logEntry = `[${timestamp}] ${req.method} ${req.url}`;
+  
+  // Add headers if available
+  if (req.headers) {
+    if (req.headers.host) {
+      logEntry += ` | Host: ${req.headers.host}`;
+    }
+    if (req.headers['user-agent']) {
+      logEntry += ` | UA: ${req.headers['user-agent'].substring(0, 50)}...`;
+    }
+  }
+  
+  logEntry += ` -> ${target || 'CONNECT'}\n`;
   
   // Log to console
   console.log(logEntry.trim());
