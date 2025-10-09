@@ -14,6 +14,42 @@ const LOG_FILE = path.join(__dirname, 'proxy-requests.log');
 // Initialize log file
 fs.writeFileSync(LOG_FILE, `Proxy Request Log - Started at ${new Date().toISOString()}\n${'='.repeat(80)}\n\n`);
 
+// Check if request should bypass proxy (localhost, etc.)
+function shouldBypassProxy(targetUrl, hostHeader) {
+  try {
+    let hostname;
+    
+    // Handle absolute URLs
+    if (targetUrl.startsWith('http://') || targetUrl.startsWith('https://')) {
+      const parsedUrl = new URL(targetUrl);
+      hostname = parsedUrl.hostname;
+    } 
+    // Handle relative URLs with Host header
+    else if (hostHeader) {
+      // Extract hostname from Host header (remove port if present)
+      hostname = hostHeader.split(':')[0];
+    }
+    
+    if (!hostname) return false;
+    
+    // Define patterns to bypass
+    const bypassPatterns = [
+      'localhost',
+      '127.0.0.1',
+      '::1',
+      '0.0.0.0'
+    ];
+    
+    // Check if hostname matches any bypass pattern
+    return bypassPatterns.some(pattern => 
+      hostname === pattern || hostname.endsWith('.' + pattern)
+    );
+  } catch (err) {
+    console.error('Error checking bypass patterns:', err.message);
+    return false;
+  }
+}
+
 // Logging function
 function logRequest(req, target, headers = {}) {
   const timestamp = new Date().toISOString();
@@ -54,6 +90,14 @@ const server = http.createServer((req, res) => {
   // Parse the URL
   const targetUrl = req.url;
   
+  // Check if this request should bypass the proxy
+  if (shouldBypassProxy(targetUrl, req.headers.host)) {
+    console.log(`[BYPASS] Skipping proxy for localhost request: ${targetUrl}`);
+    res.writeHead(200, { 'Content-Type': 'text/plain' });
+    res.end('Request bypassed - localhost traffic not proxied');
+    return;
+  }
+  
   logRequest(req, targetUrl);
   
   // Add CORS headers to allow cross-origin requests
@@ -92,6 +136,14 @@ const server = http.createServer((req, res) => {
 // Handle HTTPS CONNECT method for HTTPS proxying
 server.on('connect', (req, clientSocket, head) => {
   const { port, hostname } = url.parse(`http://${req.url}`);
+  
+  // Check if this CONNECT request should bypass the proxy
+  if (shouldBypassProxy(`https://${hostname}:${port}`, `${hostname}:${port}`)) {
+    console.log(`[BYPASS] Skipping CONNECT proxy for localhost: ${hostname}:${port}`);
+    clientSocket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+    clientSocket.end();
+    return;
+  }
   
   logRequest(req, `HTTPS ${hostname}:${port}`);
   
